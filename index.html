@@ -66,6 +66,8 @@ body.lock{overflow:hidden}
 button,input,textarea{font-family:inherit}
 /* v3.8.5 · 더블탭 확대 방지 — 버튼·탭·입력창·카드 등 조작 요소 전체 */
 button,a,input,select,textarea,label,summary,[role="button"],[tabindex]{touch-action:manipulation}
+/* v3.8.5 · 숨김 파일 선택 input의 기본 13.33px도 16px로 (iOS 포커스 확대 대상 제거) */
+input[type="file"]{font-size:16px}
 .phone{position:relative;width:100%;max-width:480px;min-height:100dvh;background:var(--bg);display:flex;flex-direction:column;overflow-x:hidden;box-shadow:0 0 70px rgba(12,60,45,.18)}
 
 /* ---------- header ---------- */
