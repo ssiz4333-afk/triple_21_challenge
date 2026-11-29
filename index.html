@@ -15,7 +15,7 @@
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="https://triple21challenge.vercel.app/og-image.png" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#124E26">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -53,7 +53,8 @@ window.addEventListener('appinstalled', function(){
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none !important}
-html,body{margin:0;padding:0}
+html,body{margin:0;padding:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{touch-action:manipulation}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",sans-serif;
   color:var(--ink); background:#DDE8E2;
@@ -63,6 +64,8 @@ body{
 }
 body.lock{overflow:hidden}
 button,input,textarea{font-family:inherit}
+/* v3.8.5 · 더블탭 확대 방지 — 버튼·탭·입력창·카드 등 조작 요소 전체 */
+button,a,input,select,textarea,label,summary,[role="button"],[tabindex]{touch-action:manipulation}
 .phone{position:relative;width:100%;max-width:480px;min-height:100dvh;background:var(--bg);display:flex;flex-direction:column;overflow-x:hidden;box-shadow:0 0 70px rgba(12,60,45,.18)}
 
 /* ---------- header ---------- */
@@ -297,7 +300,7 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
 .cmt-text{margin-top:2px;font-size:12.5px;line-height:1.5;color:var(--ink);word-break:break-word;white-space:pre-wrap}
 .cmt-more{align-self:flex-start;border:none;background:none;color:var(--mint-dark);font-size:11px;font-weight:800;padding:2px 2px 3px;cursor:pointer}
 .cmt-form{display:flex;gap:6px;align-items:center}
-.cmt-input{flex:1;min-width:0;border:1.5px solid var(--line);background:#F8FBF9;border-radius:13px;padding:9px 12px;font-size:15px;color:inherit;outline:none}
+.cmt-input{flex:1;min-width:0;border:1.5px solid var(--line);background:#F8FBF9;border-radius:13px;padding:8px 12px;font-size:16px;color:inherit;outline:none}
 .cmt-input:focus{border-color:var(--mint-2);background:#fff;box-shadow:0 0 0 3px rgba(18,181,139,.12)}
 .cmt-input::placeholder{color:#A7B8B0;font-weight:600}
 .cmt-send{flex:0 0 auto;border:none;border-radius:12px;background:linear-gradient(135deg,#0C8F6E,#14B98D);color:#fff;font-size:12px;font-weight:900;padding:10px 14px;cursor:pointer;transition:.15s;box-shadow:0 4px 10px rgba(12,143,110,.2)}
@@ -537,6 +540,29 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
 .chat-intro p,.msg-bubble,.prod-hero>p,.pcard-sum,.pcard-use,.pcard-warn,.synergy p,.synergy li,.kit-desc{word-break:keep-all;overflow-wrap:anywhere}
 
 </style>
+<script>
+/* v3.8.5 · 모바일 화면 확대 고정 (iOS Safari · 카카오톡 인앱 브라우저)
+   - 핀치(두 손가락) 확대 차단
+   - 빈 곳 더블탭 확대만 차단: 버튼·탭·입력창·사진 타일 등 조작은 그대로 동작 */
+(function(){
+  var INTERACTIVE = 'a,button,input,textarea,select,label,summary,[role="button"],[tabindex],.tab,.routine,.cal-cell,.toggle-row,.drop-icon,.post-media';
+  ['gesturestart','gesturechange','gestureend'].forEach(function(name){
+    document.addEventListener(name, function(e){ if(e.cancelable) e.preventDefault(); }, {passive:false});
+  });
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener('touchend', function(e){
+    var t = e.changedTouches && e.changedTouches[0];
+    if(!t || e.changedTouches.length !== 1){ lastT = 0; return; }
+    if(e.target && e.target.closest && e.target.closest(INTERACTIVE)){ lastT = 0; return; }
+    var now = Date.now();
+    if(lastT && now - lastT < 330 && Math.abs(t.clientX - lastX) < 40 && Math.abs(t.clientY - lastY) < 40){
+      if(e.cancelable) e.preventDefault();
+      lastT = 0; return;
+    }
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+  }, {passive:false});
+})();
+</script>
 </head>
 <body>
 <div class="splash" id="splash" role="status" aria-label="21일 트리플챌린지 시작 중">
@@ -3357,7 +3383,7 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       '<input type="file" id="setImportFile" accept="application/json,.json" hidden>' +
       '<p class="field-hint">※ 이미 올린 인증샷은 서버에 남아 함께 인증샷 탭에 계속 보입니다.</p>' +
       '<button class="btn btn-danger-ghost" id="setReset">모든 기록 초기화</button>' +
-      '<p class="foot">21일 트리플챌린지 · v3.8.4 (공식 주소를 triple21challenge.vercel.app으로 통일 · 설정 시트에 관리자 모드 진입 링크 · 오일·제품 탭 리뉴얼 — 큰 제품 사진·짧은 효능, 페퍼민트 오일로 교체, 모닝 리프레쉬 키트 배너 · 앱 초대 링크 공유 · 인증샷 타임스탬프 프레임 안 보정 · 21일+3일 여유 기간 · 21일 완주 팡파레 · 새 기수 전체 리셋 연동 · 함께 인증샷 댓글 · 카카오 로그인 · 실시간 채팅)<br>기록은 카카오 로그인 시 계정에, 로그인 전에는 내 폰에 저장됩니다.<br>제작자 <a class="foot-link" href="https://www.instagram.com/erang_coach/" target="_blank" rel="noopener noreferrer" aria-label="제작자 @erang_coach 인스타그램 열기 (새 창)">@erang_coach</a></p>' +
+      '<p class="foot">21일 트리플챌린지 · v3.8.5 (모바일 화면 확대 고정 — 핀치·더블탭 확대 차단, 입력창 자동 확대 방지(16px 이상) · 관리자 페이지 동일 적용 · 공식 주소를 triple21challenge.vercel.app으로 통일 · 설정 시트에 관리자 모드 진입 링크 · 오일·제품 탭 리뉴얼 — 큰 제품 사진·짧은 효능, 페퍼민트 오일로 교체, 모닝 리프레쉬 키트 배너 · 앱 초대 링크 공유 · 인증샷 타임스탬프 프레임 안 보정 · 21일+3일 여유 기간 · 21일 완주 팡파레 · 새 기수 전체 리셋 연동 · 함께 인증샷 댓글 · 카카오 로그인 · 실시간 채팅)<br>기록은 카카오 로그인 시 계정에, 로그인 전에는 내 폰에 저장됩니다.<br>제작자 <a class="foot-link" href="https://www.instagram.com/erang_coach/" target="_blank" rel="noopener noreferrer" aria-label="제작자 @erang_coach 인스타그램 열기 (새 창)">@erang_coach</a></p>' +
       '<p class="foot" style="margin:8px 0 0"><a id="setAdminMode" class="admin-link" href="./admin.html" aria-label="관리자 모드로 이동 (비밀번호 필요)">🔒 관리자 모드</a></p>',
       function(card){
         var kb = $('#setKakaoLogin', card);

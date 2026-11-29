@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>21일 트리플챌린지 · 관리자</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#07664E">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -21,14 +21,17 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none !important}
-html,body{margin:0;padding:0}
+html,body{margin:0;padding:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{touch-action:manipulation}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",sans-serif;
   color:var(--ink); background:#DDE8E2;
   background-image:radial-gradient(1100px 520px at 50% -180px,#C6E8DA,transparent 70%);
-  min-height:100dvh; -webkit-font-smoothing:antialiased;
+  min-height:100dvh; -webkit-font-smoothing:antialiased; touch-action:manipulation;
 }
 button,input,textarea,select{font-family:inherit;font-size:100%}
+/* v3.8.5 · 더블탭 확대 방지 — 버튼·탭·입력창 등 조작 요소 전체 */
+button,a,input,select,textarea,label,summary,[role="button"],[tabindex]{touch-action:manipulation}
 a{color:var(--mint-dark)}
 
 /* ---------- 로그인 ---------- */
@@ -39,7 +42,7 @@ a{color:var(--mint-dark)}
 .gate-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.4px;color:var(--mint-dark);background:var(--mint-soft);border-radius:999px;padding:4px 10px;margin-bottom:10px}
 .gate-card h1{margin:0 0 6px;font-size:19px;letter-spacing:-.4px;font-weight:900}
 .gate-card p.desc{margin:0 0 18px;font-size:12.5px;line-height:1.55;color:var(--ink-2);font-weight:600}
-.gate-card input{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:13px;font-size:15px;outline:none;background:#FBFDFC}
+.gate-card input{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:13px;font-size:16px;outline:none;background:#FBFDFC}
 .gate-card input:focus{border-color:var(--mint);background:#fff;box-shadow:0 0 0 3px rgba(12,143,110,.10)}
 .gate-card button{width:100%;margin-top:12px;padding:13px;border:none;border-radius:13px;background:linear-gradient(120deg,var(--mint-dark),var(--mint-2));color:#fff;font-size:14.5px;font-weight:800;cursor:pointer;letter-spacing:-.2px}
 .gate-card button:disabled{opacity:.6;cursor:default}
@@ -91,7 +94,7 @@ main{padding-top:6px}
 .panel{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:14px}
 .panel + .panel{margin-top:12px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.toolbar input[type=search],.toolbar select,.toolbar input[type=text]{padding:9px 12px;border:1.5px solid var(--line);border-radius:11px;font-size:12.5px;font-weight:600;background:#FBFDFC;outline:none;min-width:0}
+.toolbar input[type=search],.toolbar select,.toolbar input[type=text]{padding:8px 11px;border:1.5px solid var(--line);border-radius:11px;font-size:16px;font-weight:600;background:#FBFDFC;outline:none;min-width:0}
 .toolbar input[type=search]{flex:1 1 180px}
 .toolbar input:focus,.toolbar select:focus{border-color:var(--mint);background:#fff}
 .toolbar .spacer{flex:1}
@@ -127,7 +130,7 @@ main{padding-top:6px}
 
 .field{display:block;margin-bottom:12px}
 .field > span{display:block;font-size:11.5px;font-weight:800;color:var(--ink-2);margin-bottom:6px}
-.field input,.field textarea{width:100%;padding:11px 13px;border:1.5px solid var(--line);border-radius:12px;font-size:13.5px;font-weight:600;background:#FBFDFC;outline:none;line-height:1.5}
+.field input,.field textarea{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font-size:16px;font-weight:600;background:#FBFDFC;outline:none;line-height:1.5}
 .field textarea{min-height:78px;resize:vertical}
 .field input:focus,.field textarea:focus{border-color:var(--mint);background:#fff;box-shadow:0 0 0 3px rgba(12,143,110,.10)}
 .field-hint{margin:-4px 0 12px;font-size:11px;color:var(--ink-3);font-weight:600;line-height:1.5}
@@ -207,6 +210,29 @@ main{padding-top:6px}
 .crow .cdel{flex:0 0 auto;border:1px solid #F6D3CE;background:#FFF6F5;color:#C33A2C;border-radius:10px;padding:6px 10px;font-size:11.5px;font-weight:800;cursor:pointer}
 .crow .cdel:active{transform:scale(.96)}
 </style>
+<script>
+/* v3.8.5 · 모바일 화면 확대 고정 (iOS Safari · 카카오톡 인앱 브라우저)
+   - 핀치(두 손가락) 확대 차단
+   - 빈 곳 더블탭 확대만 차단: 버튼·탭·입력창 조작은 그대로 동작 */
+(function(){
+  var INTERACTIVE = 'a,button,input,textarea,select,label,summary,[role="button"],[tabindex],.tab,.btn,.btn-sm,.modal-x';
+  ['gesturestart','gesturechange','gestureend'].forEach(function(name){
+    document.addEventListener(name, function(e){ if(e.cancelable) e.preventDefault(); }, {passive:false});
+  });
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener('touchend', function(e){
+    var t = e.changedTouches && e.changedTouches[0];
+    if(!t || e.changedTouches.length !== 1){ lastT = 0; return; }
+    if(e.target && e.target.closest && e.target.closest(INTERACTIVE)){ lastT = 0; return; }
+    var now = Date.now();
+    if(lastT && now - lastT < 330 && Math.abs(t.clientX - lastX) < 40 && Math.abs(t.clientY - lastY) < 40){
+      if(e.cancelable) e.preventDefault();
+      lastT = 0; return;
+    }
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+  }, {passive:false});
+})();
+</script>
 </head>
 <body>
 
