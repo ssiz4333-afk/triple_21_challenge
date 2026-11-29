@@ -344,6 +344,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
 .stat-line strong{color:var(--mint);font-size:12.5px}
 .foot{margin:18px 0 0;text-align:center;font-size:10.5px;color:var(--ink-3);font-weight:600;line-height:1.6}
 .foot .foot-link{color:var(--mint-dark);font-weight:900;text-decoration:none;border-bottom:1px solid rgba(12,143,110,.35);padding-bottom:1px}
+.foot .admin-link{color:var(--ink-3);font-size:10.5px;font-weight:700;text-decoration:none;opacity:.6;padding:4px 8px;border-radius:8px;display:inline-block;letter-spacing:.2px}
+.foot .admin-link:hover,.foot .admin-link:focus-visible{opacity:.95;text-decoration:underline;outline:none}
 .steps{margin:10px 0 0;padding:0;list-style:none;counter-reset:s}
 .steps li{counter-increment:s;position:relative;padding:11px 0 11px 34px;font-size:12.5px;line-height:1.55;color:var(--ink-2);font-weight:600;border-top:1px solid #F0F5F2}
 .steps li:first-child{border-top:none}
@@ -3355,7 +3357,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       '<input type="file" id="setImportFile" accept="application/json,.json" hidden>' +
       '<p class="field-hint">※ 이미 올린 인증샷은 서버에 남아 함께 인증샷 탭에 계속 보입니다.</p>' +
       '<button class="btn btn-danger-ghost" id="setReset">모든 기록 초기화</button>' +
-      '<p class="foot">21일 트리플챌린지 · v3.8.2 (오일·제품 탭 리뉴얼 — 큰 제품 사진·짧은 효능, 페퍼민트 오일로 교체, 모닝 리프레쉬 키트 배너 · 앱 초대 링크 공유 · 인증샷 타임스탬프 프레임 안 보정 · 21일+3일 여유 기간 · 21일 완주 팡파레 · 새 기수 전체 리셋 연동 · 함께 인증샷 댓글 · 카카오 로그인 · 실시간 채팅)<br>기록은 카카오 로그인 시 계정에, 로그인 전에는 내 폰에 저장됩니다.<br>제작자 <a class="foot-link" href="https://www.instagram.com/erang_coach/" target="_blank" rel="noopener noreferrer" aria-label="제작자 @erang_coach 인스타그램 열기 (새 창)">@erang_coach</a></p>',
+      '<p class="foot">21일 트리플챌린지 · v3.8.3 (설정 시트에 관리자 모드 진입 링크 · 오일·제품 탭 리뉴얼 — 큰 제품 사진·짧은 효능, 페퍼민트 오일로 교체, 모닝 리프레쉬 키트 배너 · 앱 초대 링크 공유 · 인증샷 타임스탬프 프레임 안 보정 · 21일+3일 여유 기간 · 21일 완주 팡파레 · 새 기수 전체 리셋 연동 · 함께 인증샷 댓글 · 카카오 로그인 · 실시간 채팅)<br>기록은 카카오 로그인 시 계정에, 로그인 전에는 내 폰에 저장됩니다.<br>제작자 <a class="foot-link" href="https://www.instagram.com/erang_coach/" target="_blank" rel="noopener noreferrer" aria-label="제작자 @erang_coach 인스타그램 열기 (새 창)">@erang_coach</a></p>' +
+      '<p class="foot" style="margin:8px 0 0"><a id="setAdminMode" class="admin-link" href="./admin.html" aria-label="관리자 모드로 이동 (비밀번호 필요)">🔒 관리자 모드</a></p>',
       function(card){
         var kb = $('#setKakaoLogin', card);
         if(kb) kb.addEventListener('click', function(){
