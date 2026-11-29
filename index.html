@@ -266,6 +266,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
 .info-banner p{margin:4px 0 0;font-size:11.5px;line-height:1.55;color:#2E6B57;font-weight:600}
 .info-banner .link-btn{margin-top:6px;font-size:11.5px;padding:0}
 .post{background:#fff;border:1px solid var(--line);border-radius:22px;padding:13px;margin-top:13px;box-shadow:var(--shadow);animation:fade .3s ease}
+/* v3.8.6 · 첫 그리기 이후 다시 그릴 때는 카드 등장 애니메이션(페이드·6px 이동)을 끈다 — 화면이 흔들리지 않게 */
+.post.no-anim{animation:none}
 .post-head{display:flex;align-items:center;gap:10px;padding:2px 2px 10px}
 .post-avatar{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;font-size:16px;font-weight:900;flex:0 0 auto;background:var(--mint-soft);color:var(--mint-dark)}
 .post-meta{flex:1;min-width:0}
@@ -1034,6 +1036,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
     var reacts = {};
     var comments = {};   /* v3.2: checkin_id -> 댓글 배열 */
     var reloadTimer = null;
+    var reactTimer = null;
+    var lastLocalReactAt = 0;   /* v3.8.6: 내가 방금 누른 반응은 실시간 이벤트로 다시 받지 않는다 */
     var pushTimers = {};
     var subscribed = false;
     var settings = {notice_text:'', cohort_name:'', updated_at:null, challenge_start_date:'', challenge_round_id:''};
@@ -1101,22 +1105,28 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       for(var i = 0; i < arr.length; i++){
         if(arr[i].id === row.id){
           arr[i] = row;
-          if(currentTab === 'feed') renderFeed();
+          /* v3.8.6: 피드 전체를 다시 그리지 않고 그 카드의 댓글 영역만 갱신한다 */
+          if(currentTab === 'feed' && typeof onCommentsChanged === 'function') onCommentsChanged(row.checkin_id);
           return;
         }
       }
       arr.push(row);
       sortComments(arr);
-      if(currentTab === 'feed') renderFeed();
+      if(currentTab === 'feed' && typeof onCommentsChanged === 'function') onCommentsChanged(row.checkin_id);
     }
 
     /* 실시간 DELETE */
     function dropComment(id){
       if(!id) return;
+      var touched = [];
       Object.keys(comments).forEach(function(cid){
+        var before = (comments[cid] || []).length;
         comments[cid] = (comments[cid] || []).filter(function(c){ return c.id !== id; });
+        if(comments[cid].length !== before) touched.push(cid);
       });
-      if(currentTab === 'feed') renderFeed();
+      if(currentTab === 'feed' && typeof onCommentsChanged === 'function'){
+        touched.forEach(function(cid){ onCommentsChanged(cid); });
+      }
     }
 
     function addComment(checkinId, text){
@@ -1522,13 +1532,7 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
         })
         .then(function(res){
           if(res.error) throw res.error;
-          var map = {}, me = userKey();
-          (res.data || []).forEach(function(r){
-            var m = map[r.checkin_id] || (map[r.checkin_id] = {h:0, c:0, mh:false, mc:false});
-            if(r.kind === 'heart'){ m.h++; if(r.reactor_key === me) m.mh = true; }
-            else if(r.kind === 'clap'){ m.c++; if(r.reactor_key === me) m.mc = true; }
-          });
-          reacts = map;
+          reacts = buildReacts(res.data);
           return loadComments();
         })
         .then(function(){
@@ -1542,23 +1546,79 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
         });
     }
 
-    function toggleReaction(checkinId, kind){
+    /* 반응 행 → 인증샷별 숫자·내 반응 여부 */
+    function buildReacts(rows){
+      var map = {}, me = userKey();
+      (rows || []).forEach(function(r){
+        var m = map[r.checkin_id] || (map[r.checkin_id] = {h:0, c:0, mh:false, mc:false});
+        if(r.kind === 'heart'){ m.h++; if(r.reactor_key === me) m.mh = true; }
+        else if(r.kind === 'clap'){ m.c++; if(r.reactor_key === me) m.mc = true; }
+      });
+      return map;
+    }
+
+    /* v3.8.6: 반응만 따로 받아온다 — 좋아요·박수 때 피드 전체를 다시 그리지 않기 위해 */
+    function fetchReactions(){
+      if(!ready) return Promise.resolve(false);
+      return client.from('reactions').select('checkin_id,reactor_key,kind').limit(5000)
+        .then(function(res){
+          if(res.error) throw res.error;
+          reacts = buildReacts(res.data);
+          if(typeof onReactionsChanged === 'function') onReactionsChanged();
+          return true;
+        })
+        .catch(function(e){
+          console.warn('[triple21] 반응 불러오기 실패', e);
+          return false;
+        });
+    }
+
+    /* 내 반응을 즉시 로컬 숫자에 반영한다 — 서버 응답을 기다리는 동안에도 숫자가 바로 바뀐다 */
+    function setReactionLocal(checkinId, kind, on){
+      var m = reacts[checkinId] || (reacts[checkinId] = {h:0, c:0, mh:false, mc:false});
+      if(kind === 'heart'){
+        if(on && !m.mh) m.h++;
+        if(!on && m.mh) m.h = Math.max(0, m.h - 1);
+        m.mh = !!on;
+      } else {
+        if(on && !m.mc) m.c++;
+        if(!on && m.mc) m.c = Math.max(0, m.c - 1);
+        m.mc = !!on;
+      }
+      return m;
+    }
+
+    /* v3.8.6: 좋아요·박수 — 피드 전체(innerHTML)를 갈아끼우지 않는다.
+       내 반응은 로컬에 즉시 반영하고, 서버의 최신 숫자는 반응 테이블만 다시 받아
+       각 카드의 버튼 상태·숫자 텍스트에만 반영한다. */
+    function toggleReaction(checkinId, kind, want){
       if(!ready) return Promise.resolve(false);
       var mine = reactInfo(checkinId);
-      var on = (kind === 'heart') ? mine.mh : mine.mc;
+      var on = (typeof want === 'boolean') ? want : !((kind === 'heart') ? mine.mh : mine.mc);
+      lastLocalReactAt = Date.now();
+      setReactionLocal(checkinId, kind, on);
+      if(typeof onReactionsChanged === 'function') onReactionsChanged();
       var job;
       if(on){
-        job = client.from('reactions').delete().match({checkin_id: checkinId, reactor_key: userKey(), kind: kind});
-      } else {
         job = client.from('reactions').insert({checkin_id: checkinId, reactor_key: userKey(), kind: kind});
+      } else {
+        job = client.from('reactions').delete().match({checkin_id: checkinId, reactor_key: userKey(), kind: kind});
       }
       return job.then(function(res){
         if(res.error) throw res.error;
-        return load();
+        return fetchReactions();
       }).then(function(){ return true; }).catch(function(e){
         console.warn('[triple21] 응원 저장 실패', e);
+        setReactionLocal(checkinId, kind, !on);   /* 실패하면 원래 상태로 되돌린다 */
+        if(typeof onReactionsChanged === 'function') onReactionsChanged();
         return false;
       });
+    }
+
+    /* 다른 회원의 반응은 반응 테이블만 다시 받아 숫자만 맞춘다 */
+    function scheduleReactionRefresh(ms){
+      clearTimeout(reactTimer);
+      reactTimer = setTimeout(function(){ fetchReactions(); }, ms || 400);
     }
 
     function scheduleReload(ms){
@@ -1598,7 +1658,11 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       try{
         client.channel('triple21-feed')
           .on('postgres_changes', {event: '*', schema: 'public', table: 'checkins'}, function(){ scheduleReload(400); })
-          .on('postgres_changes', {event: '*', schema: 'public', table: 'reactions'}, function(){ scheduleReload(400); })
+          .on('postgres_changes', {event: '*', schema: 'public', table: 'reactions'}, function(){
+            /* v3.8.6: 내가 방금 누른 반응은 이미 화면에 반영했다 — 숫자만 다시 받는다 */
+            if(Date.now() - lastLocalReactAt < 1500) return;
+            scheduleReactionRefresh(400);
+          })
           .on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'checkin_comments'}, function(payload){
             if(payload && payload.new) appendComment(payload.new);
           })
@@ -1736,6 +1800,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       pushAll: pushAll,
       syncProfile: syncProfile,
       toggleReaction: toggleReaction,
+      fetchReactions: fetchReactions,
+      setReactionLocal: setReactionLocal,
       loadSettings: loadSettings,
       getSettings: getSettings,
       commentList: commentList,
@@ -2785,14 +2851,153 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
     return html;
   }
 
+  /* ================= v3.8.6: 피드 화면 고정 — 좋아요·댓글 때 스크롤이 움직이지 않게 ================= */
+  var feedRendered = false;
+
+  function feedBox(){ return $('#feed'); }
+
+  function feedArticle(id){
+    var box = feedBox();
+    if(!box || !id) return null;
+    var arts = $$('article.post', box);
+    for(var i = 0; i < arts.length; i++){
+      if(arts[i].getAttribute('data-id') === id) return arts[i];
+    }
+    return null;
+  }
+
+  /* 화면 맨 위에 걸린 카드 — 다시 그린 뒤 이 카드의 상대 위치를 기준으로 스크롤을 맞춘다 */
+  function feedAnchor(){
+    var box = feedBox();
+    var v = { y: window.pageYOffset || document.documentElement.scrollTop || 0, id: null, top: 0 };
+    if(!box) return v;
+    var arts = $$('article.post', box);
+    for(var i = 0; i < arts.length; i++){
+      var r = arts[i].getBoundingClientRect();
+      if(r.bottom > 0){
+        v.id = arts[i].getAttribute('data-id');
+        v.top = r.top;
+        break;
+      }
+    }
+    return v;
+  }
+
+  /* 다시 그리기 전 화면 상태를 담아 둔다 — 스크롤 위치, 화면 맨 위 카드, 이미 받아 둔 사진 */
+  function captureFeedView(box){
+    var v = feedAnchor();
+    v.anchorId = v.id;
+    v.anchorTop = v.top;
+    v.imgs = {};
+    $$('img', box).forEach(function(img){
+      var src = img.getAttribute('src');
+      if(!src) return;
+      (v.imgs[src] || (v.imgs[src] = [])).push(img);
+    });
+    return v;
+  }
+
+  function settleFeedView(v){
+    if(!v || !v.anchorId) return;
+    var a = feedArticle(v.anchorId);
+    if(!a) return;
+    var d = a.getBoundingClientRect().top - v.anchorTop;
+    if(Math.abs(d) > 0.5) window.scrollBy(0, d);
+  }
+
+  function restoreFeedView(box, v){
+    if(!v) return;
+    /* 이미 받아 둔 <img>는 그대로 다시 쓴다 — 사진이 새로 로딩되며 높이가 출렁이지 않게 */
+    $$('img', box).forEach(function(img){
+      var src = img.getAttribute('src');
+      if(!src) return;
+      var pool = v.imgs[src];
+      if(!pool || !pool.length) return;
+      var old = pool.shift();
+      if(!old || old === img || old.parentNode === img.parentNode) return;
+      try{ if(img.parentNode) img.parentNode.replaceChild(old, img); }catch(e){}
+    });
+    window.scrollTo(0, v.y);
+    settleFeedView(v);
+    var raf = window.requestAnimationFrame || function(f){ return setTimeout(f, 16); };
+    raf(function(){ settleFeedView(v); });
+    setTimeout(function(){ settleFeedView(v); }, 180);
+  }
+
+  /* 좋아요·박수 숫자와 상태를 그 버튼에서만 바로 갱신 */
+  function paintReact(btn, on, count){
+    if(!btn) return;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var num = btn.querySelector('span');
+    if(num && typeof count === 'number') num.textContent = String(count);
+    btn.classList.remove('tap');
+    void btn.offsetWidth;
+    btn.classList.add('tap');
+  }
+
+  /* 반응 데이터가 바뀌면 카드의 버튼 상태·숫자만 맞춘다(전체 다시 그리기 없음) */
+  function onReactionsChanged(){
+    if(currentTab !== 'feed') return;
+    var box = feedBox();
+    if(!box) return;
+    $$('article.post[data-cloud="1"]', box).forEach(function(art){
+      var rs = Cloud.reactInfo(art.getAttribute('data-id'));
+      var h = art.querySelector('[data-react="h"]');
+      var c = art.querySelector('[data-react="c"]');
+      var s;
+      if(h){ h.setAttribute('aria-pressed', rs.mh ? 'true' : 'false'); s = h.querySelector('span'); if(s) s.textContent = String(rs.h); }
+      if(c){ c.setAttribute('aria-pressed', rs.mc ? 'true' : 'false'); s = c.querySelector('span'); if(s) s.textContent = String(rs.c); }
+    });
+  }
+
+  /* 댓글 목록·개수만 그 카드 안에서 갈아끼운다 — 입력창(폼)과 스크롤은 건드리지 않는다 */
+  function refreshCommentArea(id){
+    var art = feedArticle(id);
+    if(!art) return false;
+    var liveBox = art.querySelector('[data-cmt-box]');
+    if(!liveBox) return false;
+    var before = feedAnchor();   /* v3.8.6: 목록이 바뀌어도 화면 위치는 그대로 */
+    var liveForm = liveBox.querySelector('.cmt-form');
+    var list = Cloud.commentList(id) || [];
+    var pill = art.querySelector('.cmt-pill');
+    if(pill){
+      var sp = pill.querySelector('span');
+      if(sp) sp.textContent = String(list.length);
+      pill.setAttribute('data-on', list.length ? '1' : '0');
+    }
+    if(!liveForm) return true;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = cmtBlockHtml(id);
+    var fresh = tmp.firstElementChild;
+    if(!fresh) return true;
+    Array.prototype.slice.call(liveBox.children).forEach(function(ch){
+      if(ch !== liveForm) liveBox.removeChild(ch);
+    });
+    Array.prototype.slice.call(fresh.children).forEach(function(ch){
+      if(ch.classList.contains('cmt-form')) return;
+      liveBox.insertBefore(ch, liveForm);
+    });
+    window.scrollTo(0, before.y);
+    settleFeedView({ anchorId: before.id, anchorTop: before.top });
+    return true;
+  }
+
+  function onCommentsChanged(id){
+    if(currentTab !== 'feed') return;
+    if(id && refreshCommentArea(id)) return;
+    renderFeed();   /* 그 카드가 화면에 없으면(새 인증샷 등) 전체를 다시 그리되 스크롤은 보존 */
+  }
+
   function renderFeedCloud(){
     var box = $('#feed');
+    if(!box) return;
     /* 다시 그리기 전에 입력 중인 댓글을 챙긴다 */
     $$('[data-cmt-input]', box).forEach(function(inp){
       cmtDrafts[inp.getAttribute('data-cmt-input')] = inp.value;
     });
     var active = document.activeElement;
     var focusCmt = (active && active.getAttribute && active.getAttribute('data-cmt-input')) || null;
+    var view = captureFeedView(box);   /* v3.8.6: 스크롤 위치·사진 보존 준비 */
     var list = Cloud.feedItems();
     var me = Cloud.userKey();
     var html = '';
@@ -2831,6 +3036,10 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
     });
 
     box.innerHTML = html;
+    restoreFeedView(box, view);        /* v3.8.6: 다시 그린 뒤 스크롤 위치 그대로 */
+    /* 첫 그리기 이후에는 카드 페이드(6px 이동) 애니메이션을 끈다 */
+    if(feedRendered){ $$('article.post', box).forEach(function(el){ el.classList.add('no-anim'); }); }
+    feedRendered = true;
     $$('[data-cmt-input]', box).forEach(function(inp){
       var id = inp.getAttribute('data-cmt-input');
       if(cmtDrafts[id]) inp.value = cmtDrafts[id];
@@ -2844,6 +3053,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
   function renderFeed(){
     if(Cloud.isReady()){ renderFeedCloud(); return; }
     var box = $('#feed');
+    if(!box) return;
+    var view = captureFeedView(box);   /* v3.8.6: 스크롤 위치·사진 보존 준비 */
     var html = '';
     var mine = myPosts();
 
@@ -2871,8 +3082,8 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
           : '<div class="post-media" data-lightbox="' + k + '"><div class="post-art" style="background:linear-gradient(140deg,#B9EBD8,#0FAE85)"><span>🌿</span></div></div>') +
         (r.memo ? '<p class="post-memo">' + esc(r.memo) + '</p>' : '') +
         '<div class="post-actions">' +
-          '<button class="react" data-react="h" aria-pressed="' + (rs.mh ? 'true' : 'false') + '">❤️ <span>' + (rs.mh ? 1 : 0) + '</span></button>' +
-          '<button class="react" data-react="c" aria-pressed="' + (rs.mc ? 'true' : 'false') + '">👏 <span>' + (rs.mc ? 1 : 0) + '</span></button>' +
+          '<button class="react" data-react="h" data-base="0" aria-pressed="' + (rs.mh ? 'true' : 'false') + '">❤️ <span>' + (rs.mh ? 1 : 0) + '</span></button>' +
+          '<button class="react" data-react="c" data-base="0" aria-pressed="' + (rs.mc ? 'true' : 'false') + '">👏 <span>' + (rs.mc ? 1 : 0) + '</span></button>' +
           '<button class="share-mini" data-share="' + k + '">카톡 공유</button>' +
         '</div>' +
       '</article>';
@@ -2894,13 +3105,16 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
         '<div class="post-media"><div class="post-art" style="background:' + p.art + '"><span>' + p.emoji + '</span></div></div>' +
         '<p class="post-memo">' + esc(p.memo) + '</p>' +
         '<div class="post-actions">' +
-          '<button class="react" data-react="h" aria-pressed="' + (rs.mh ? 'true' : 'false') + '">❤️ <span>' + heart + '</span></button>' +
-          '<button class="react" data-react="c" aria-pressed="' + (rs.mc ? 'true' : 'false') + '">👏 <span>' + clap + '</span></button>' +
+          '<button class="react" data-react="h" data-base="' + p.heart + '" aria-pressed="' + (rs.mh ? 'true' : 'false') + '">❤️ <span>' + heart + '</span></button>' +
+          '<button class="react" data-react="c" data-base="' + p.clap + '" aria-pressed="' + (rs.mc ? 'true' : 'false') + '">👏 <span>' + clap + '</span></button>' +
         '</div>' +
       '</article>';
     });
 
     box.innerHTML = html;
+    restoreFeedView(box, view);        /* v3.8.6: 다시 그린 뒤 스크롤 위치 그대로 */
+    if(feedRendered){ $$('article.post', box).forEach(function(el){ el.classList.add('no-anim'); }); }
+    feedRendered = true;
   }
 
 
@@ -3385,7 +3599,7 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       '<input type="file" id="setImportFile" accept="application/json,.json" hidden>' +
       '<p class="field-hint">※ 이미 올린 인증샷은 서버에 남아 함께 인증샷 탭에 계속 보입니다.</p>' +
       '<button class="btn btn-danger-ghost" id="setReset">모든 기록 초기화</button>' +
-      '<p class="foot">21일 트리플챌린지 · v3.8.5 (모바일 화면 확대 고정 — 핀치·더블탭 확대 차단, 입력창 자동 확대 방지(16px 이상) · 관리자 페이지 동일 적용 · 공식 주소를 triple21challenge.vercel.app으로 통일 · 설정 시트에 관리자 모드 진입 링크 · 오일·제품 탭 리뉴얼 — 큰 제품 사진·짧은 효능, 페퍼민트 오일로 교체, 모닝 리프레쉬 키트 배너 · 앱 초대 링크 공유 · 인증샷 타임스탬프 프레임 안 보정 · 21일+3일 여유 기간 · 21일 완주 팡파레 · 새 기수 전체 리셋 연동 · 함께 인증샷 댓글 · 카카오 로그인 · 실시간 채팅)<br>기록은 카카오 로그인 시 계정에, 로그인 전에는 내 폰에 저장됩니다.<br>제작자 <a class="foot-link" href="https://www.instagram.com/erang_coach/" target="_blank" rel="noopener noreferrer" aria-label="제작자 @erang_coach 인스타그램 열기 (새 창)">@erang_coach</a></p>' +
+      '<p class="foot">21일 트리플챌린지 · v3.8.6 (함께 인증샷 좋아요·댓글 때 화면 고정 — 피드 전체를 다시 그리지 않고 해당 카드만 갱신, 다시 그릴 때 스크롤 위치·사진 유지, 카드 페이드 애니메이션 재생 방지 · 모바일 화면 확대 고정 — 핀치·더블탭 확대 차단, 입력창 자동 확대 방지(16px 이상) · 관리자 페이지 동일 적용 · 공식 주소를 triple21challenge.vercel.app으로 통일 · 설정 시트에 관리자 모드 진입 링크 · 오일·제품 탭 리뉴얼 — 큰 제품 사진·짧은 효능, 페퍼민트 오일로 교체, 모닝 리프레쉬 키트 배너 · 앱 초대 링크 공유 · 인증샷 타임스탬프 프레임 안 보정 · 21일+3일 여유 기간 · 21일 완주 팡파레 · 새 기수 전체 리셋 연동 · 함께 인증샷 댓글 · 카카오 로그인 · 실시간 채팅)<br>기록은 카카오 로그인 시 계정에, 로그인 전에는 내 폰에 저장됩니다.<br>제작자 <a class="foot-link" href="https://www.instagram.com/erang_coach/" target="_blank" rel="noopener noreferrer" aria-label="제작자 @erang_coach 인스타그램 열기 (새 창)">@erang_coach</a></p>' +
       '<p class="foot" style="margin:8px 0 0"><a id="setAdminMode" class="admin-link" href="./admin.html" aria-label="관리자 모드로 이동 (비밀번호 필요)">🔒 관리자 모드</a></p>',
       function(card){
         var kb = $('#setKakaoLogin', card);
@@ -3724,15 +3938,27 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
         var id = post.getAttribute('data-id');
         var type = reactBtn.getAttribute('data-react');
         if(post.getAttribute('data-cloud') === '1'){
-          Cloud.toggleReaction(id, type === 'h' ? 'heart' : 'clap').then(function(ok){
-            if(!ok) toast('응원을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+          /* v3.8.6: 서버 응답을 기다리지 않고 이 버튼만 바로 바꿔 화면이 움직이지 않게 한다 */
+          var rsC = Cloud.reactInfo(id);
+          var onC = (type === 'h') ? !rsC.mh : !rsC.mc;
+          var nextCount = (type === 'h') ? rsC.h + (onC ? 1 : -1) : rsC.c + (onC ? 1 : -1);
+          paintReact(reactBtn, onC, Math.max(0, nextCount));
+          Cloud.toggleReaction(id, type === 'h' ? 'heart' : 'clap', onC).then(function(ok){
+            if(!ok){
+              onReactionsChanged();
+              toast('응원을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+            }
           });
           return;
         }
+        /* 체험용(로컬) 카드 — 이 버튼만 갱신하고 전체를 다시 그리지 않는다 */
         var rs = reactOf(id);
-        if(type === 'h') rs.mh = !rs.mh; else rs.mc = !rs.mc;
+        var want = (type === 'h') ? !rs.mh : !rs.mc;
+        if(type === 'h') rs.mh = want; else rs.mc = want;
         saveMeta();
-        renderFeed();
+        var base = parseInt(reactBtn.getAttribute('data-base'), 10);
+        if(isNaN(base)) base = 0;
+        paintReact(reactBtn, want, base + (want ? 1 : 0));
         return;
       }
       var cmtFocus = e.target.closest('[data-cmt-focus]');
@@ -3787,24 +4013,24 @@ main{flex:1;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
       var btn = form.querySelector('.cmt-send');
       if(!input || !btn || btn.disabled) return;
       var text = String(input.value || '');
-      if(!text.trim()){ toast('댓글을 입력해 주세요'); input.focus(); return; }
+      if(!text.trim()){ toast('댓글을 입력해 주세요'); input.focus({preventScroll: true}); return; }
       if(!Cloud.isReady()){ toast('지금은 연결이 안 되어 댓글을 남길 수 없어요'); return; }
+      /* v3.8.6: 입력창은 그대로 두고(포커스·키보드·스크롤 유지) 전송 버튼만 잠깐 잠근다 */
       btn.disabled = true;
-      input.disabled = true;
       Cloud.addComment(id, text).then(function(r){
         btn.disabled = false;
-        input.disabled = false;
         if(r === 'ok'){
-          /* 실시간 반영으로 입력창이 이미 새로 그려졌을 수 있으므로 지금 화면의 입력창을 비운다 */
+          /* 실시간 반영이 먼저 왔을 수 있으므로 지금 화면의 입력창을 비운다 */
           cmtDrafts[id] = '';
           var live = $('#feed').querySelector('[data-cmt-input="' + id + '"]');
-          if(live) live.value = '';
-          renderFeed();
-          var again = $('#feed').querySelector('[data-cmt-input="' + id + '"]');
-          if(again){ try{ again.focus({preventScroll: true}); }catch(err){ again.focus(); } }
+          if(live){
+            live.value = '';
+            try{ live.focus({preventScroll: true}); }catch(err){}
+          }
+          refreshCommentArea(id);
         } else if(r === 'empty'){
           toast('댓글을 입력해 주세요');
-          input.focus();
+          input.focus({preventScroll: true});
         } else {
           toast('댓글을 남기지 못했어요. 잠시 뒤 다시 시도해 주세요');
         }
