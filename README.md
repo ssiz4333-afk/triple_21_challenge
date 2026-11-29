@@ -2,8 +2,9 @@
 
 이오메가 리퀴드 · 레몬 · 포스티엠 21일 트리플챌린지 체크 & 인증 앱 (v3.8 · 오일·제품 탭 리뉴얼(큰 제품 사진·짧은 효능·페퍼민트 추가·모닝 리프레쉬 키트 배너) · 앱 초대 링크 공유 · 21일+3일 보충·마무리 여유 기간 · 21일 완주 팡파레 · 관리자 새 기수 전체 리셋/공식 시작일 · 인증샷 타임스탬프 · 함께 인증샷 실시간 댓글 · 카카오 로그인 · 실시간 채팅 · 관리자 페이지 · 홈 화면 앱)
 
-- 웹 앱(회원용): https://ssiz4333-afk.github.io/triple_21_challenge/
-- 관리자(대표님 전용): https://ssiz4333-afk.github.io/triple_21_challenge/admin.html
+- 웹 앱(회원용, 공식 주소): https://triple21challenge.vercel.app/
+- 관리자(대표님 전용): https://triple21challenge.vercel.app/admin.html
+- 백업 주소(GitHub Pages): https://ssiz4333-afk.github.io/triple_21_challenge/ · https://ssiz4333-afk.github.io/triple_21_challenge/admin.html
 - 제작자: [@erang_coach](https://www.instagram.com/erang_coach/)
 - `index.html` + `admin.html` + `manifest.json` + `sw.js` + 아이콘 PNG로 동작합니다. GitHub Pages 배포용 설정은 `.nojekyll`.
 - 아이콘은 `tools/make_icons.py`로 다시 만들 수 있습니다(`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`, `favicon-32.png`).
